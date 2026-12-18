@@ -14,6 +14,7 @@ import PlacePhotoAttribution, { usePlacePhotoImage } from "@/components/PlacePho
 import { GalleryButtons, GalleryIndicator } from "@/components/PhotoGalleryControls";
 import { priceLabel } from "@/lib/options";
 import { getMarketShortName } from "@/lib/markets";
+import { PlaceSetting } from "@/components/HeroMedia";
 import VideoEmbed from "@/components/VideoEmbed";
 import MaterialIcon from "@/components/MaterialIcon";
 
@@ -43,8 +44,7 @@ export default function RestaurantHero({
   market,
   heroStyle,
   variant = "page",
-  feedHeroFullscreen = false,
-  badges,
+  feedActions,
   heroMedia,
 }: {
   restaurantId: string;
@@ -59,13 +59,9 @@ export default function RestaurantHero({
   /** Optional motion style (opacity/scale) for the scroll-linked fade. Omitted on
    *  the standalone route -> hero is static. */
   heroStyle?: MotionStyle;
-  /** "page" = inset rounded hero (standalone route); "feed" = full-bleed hero.
-   *  `feedHeroFullscreen` makes the feed hero fill the first card viewport. */
   variant?: "page" | "feed" | "profile";
-  /** Feed-only: make the hero occupy the card's first scroll viewport. */
-  feedHeroFullscreen?: boolean;
-  /** Compact status/ranking badges shown above the restaurant name. */
-  badges?: ReactNode;
+  /** Over the feed photo only. The identity and credits have their own space below. */
+  feedActions?: ReactNode;
   /** Feed deck can provide in-memory media so preview/active use the same URL. */
   heroMedia?: ClientHeroMedia | null;
 }) {
@@ -92,6 +88,7 @@ export default function RestaurantHero({
   const isFeed = variant === "feed";
   // Profile v2: a bounded, photograph-led frame. The name and facts live in the page, not over the photo.
   const isProfile = variant === "profile";
+  const isLegacy = variant === "page";
 
   // The photo on screen is one of the gallery's photos; the hero is photo 1. Each photo
   // goes through the same load rules as before, and its credit appears only with it.
@@ -174,35 +171,33 @@ export default function RestaurantHero({
   } : undefined;
 
   return (
-    <div className={isFeed && feedHeroFullscreen ? "flex h-full min-h-0 flex-col" : undefined}>
+    <div className={isFeed ? "swipe-media" : undefined}>
       <motion.div
         style={heroStyle}
         className={
-          variant === "feed"
-            ? feedHeroFullscreen
-              ? "relative min-h-0 w-full flex-1 overflow-hidden"
-              : "relative aspect-[4/5] w-full overflow-hidden"
+          isFeed
+            ? "swipe-photo"
             : isProfile
               ? "profile-photo relative w-full overflow-hidden"
               : "relative mx-4 mt-1 aspect-[4/5] overflow-hidden rounded-[28px] ring-1 ring-white/10"
         }
       >
-        {!isProfile && <FeedHeroBackdrop />}
-        {isProfile && fallbackKind !== "none" && (
+        {isLegacy && <FeedHeroBackdrop />}
+        {!isLegacy && fallbackKind !== "none" && (
           <ProfileFallback
             name={name}
+            feed={isFeed}
             kind={fallbackKind}
             logoSrc={logoSrc}
             onLogoError={() => logoSrc && setFailedLogoUrl(logoSrc)}
           />
         )}
-        {isFeed && fallbackKind === "neutral" && <FeedHeroFallback label={`Loading ${name} photo`} />}
-        {!isProfile && fallbackKind === "logo" && logoSrc && (
-          <LogoCard src={logoSrc} name={name} eager={isFeed} onError={() => setFailedLogoUrl(logoSrc)} />
+        {isLegacy && fallbackKind === "logo" && logoSrc && (
+          <LogoCard src={logoSrc} name={name} onError={() => setFailedLogoUrl(logoSrc)} />
         )}
-        {!isProfile && fallbackKind === "unavailable" && (isFeed
-          ? <FeedHeroFallback label={`${name} image unavailable`} />
-          : <VideoEmbed video={fallbackVideo} posterEmoji={posterEmoji} fill />)}
+        {isLegacy && fallbackKind === "unavailable" && (
+          <VideoEmbed video={fallbackVideo} posterEmoji={posterEmoji} fill />
+        )}
         {shownHeld && (
           // eslint-disable-next-line @next/next/no-img-element -- already-loaded Google photo kept on screen (with its own credit) while the next one loads; loaded directly from Google, never rehosted.
           <img
@@ -240,17 +235,10 @@ export default function RestaurantHero({
         {/* Tap target for the next photo. It sits under every control and the text. */}
         {interactive && <div className="absolute inset-0" {...pointerHandlers} />}
 
-        {!isProfile && <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 p-4 pt-16 ${
-            isFeed ? "swipe-hero-shade" : "bg-gradient-to-t from-black/85 to-transparent"
-          }`}
-        >
-          {badges && <div className="swipe-hero-badges mb-2 flex max-w-full flex-wrap gap-1.5">{badges}</div>}
+        {isLegacy && <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-16">
           {gallery.canStep && <GalleryIndicator count={count} index={shownIndex} />}
-          <h1 className={isFeed ? "swipe-hero-title" : "font-display text-3xl font-bold leading-tight text-white drop-shadow"}>
-            {name}
-          </h1>
-          <p className={`mt-1 flex flex-wrap items-center gap-x-2 text-sm ${isFeed ? "swipe-hero-meta" : "text-white/85"}`}>
+          <h1 className="font-display text-3xl font-bold leading-tight text-white drop-shadow">{name}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-white/85">
             {neighborhood.trim() && (
               <>
                 <span className="inline-flex items-center gap-1">
@@ -264,7 +252,8 @@ export default function RestaurantHero({
             <span className="font-semibold text-saffron">{priceLabel(priceLevel)}</span>
           </p>
         </div>}
-        {isProfile && gallery.canStep && (
+        {isFeed && feedActions}
+        {(isProfile || isFeed) && gallery.canStep && (
           <div className="profile-photo-count" aria-hidden>
             <GalleryIndicator count={count} index={shownIndex} />
           </div>
@@ -280,7 +269,7 @@ export default function RestaurantHero({
       </motion.div>
       {targetPhoto && (
         <div className={isFeed ? "swipe-credit-band" : isProfile ? "profile-credit" : "mx-4 mt-1"} data-pending={credited ? undefined : ""}>
-          {credited && <PlacePhotoAttribution photo={credited} subject={name} media={isFeed} light={isProfile} />}
+          {credited && <PlacePhotoAttribution photo={credited} subject={name} light={isProfile || isFeed} />}
         </div>
       )}
       <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
@@ -289,12 +278,14 @@ export default function RestaurantHero({
 }
 
 /** The profile's photo frame before a photograph: neutral while it loads, then a logo or "unavailable" only if there is none. */
-function ProfileFallback({ name, kind, logoSrc, onLogoError }: {
+function ProfileFallback({ name, kind, logoSrc, onLogoError, feed }: {
+  feed: boolean;
   name: string;
   kind: "neutral" | "logo" | "unavailable";
   logoSrc: string | null | undefined;
   onLogoError: () => void;
 }) {
+  if (feed && kind === "unavailable") return <PlaceSetting unavailable />;
   return (
     <div className="profile-photo-absent" role="img" aria-label={kind === "unavailable" || kind === "logo" ? `${name} photo unavailable` : `Loading ${name} photo`}>
       {kind === "logo" && logoSrc && (
@@ -304,18 +295,6 @@ function ProfileFallback({ name, kind, logoSrc, onLogoError }: {
         </span>
       )}
       {kind === "unavailable" && <><MaterialIcon name="restaurant" /><span>Photo unavailable</span></>}
-    </div>
-  );
-}
-
-function FeedHeroFallback({ label }: { label: string }) {
-  return (
-    <div className="absolute inset-0" aria-label={label} role="img">
-      <FeedHeroBackdrop />
-      <div
-        className="absolute inset-0 bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.06)_45%,transparent_70%)] opacity-70"
-        aria-hidden
-      />
     </div>
   );
 }
@@ -340,11 +319,9 @@ function LogoCard({
   src,
   name,
   onError,
-  eager = false,
 }: {
   src: string;
   name: string;
-  eager?: boolean;
   onError: () => void;
 }) {
   return (
@@ -361,11 +338,9 @@ function LogoCard({
               object-contain is the correct, policy-safe choice here. */}
           <img
             src={src}
-            draggable={eager ? false : undefined}
             alt={`${name} logo`}
             className="h-full w-full object-contain"
-            loading={eager ? "eager" : "lazy"}
-            fetchPriority={eager ? "high" : "auto"}
+            loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={onError}

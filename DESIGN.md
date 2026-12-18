@@ -1,10 +1,10 @@
 # FoodSwipe Design System v2
 
-Modern Food Editorial is the approved working foundation. Tune is the first migrated surface. Saved, Swipe, Map, and profiles share the destination rail and keep their current content treatments until their own phases.
+Modern Food Editorial is the approved working foundation. Tune, Saved, Swipe, Map, and restaurant profiles share the editorial masthead and destination rail.
 
 ## Visual identity
 
-FoodSwipe helps people find somewhere to eat, from a quick lunch to a special evening. Let local storefronts, restaurant photography, and creator reviews carry the character. Use warm paper for planning and browsing, forest ink for reading, and tomato for the primary action and important states. Keep Swipe immersive with a dark media canvas and a scrim sized for the title and controls. Pair expressive page and restaurant titles with practical controls and metadata.
+FoodSwipe helps people find somewhere to eat, from a quick lunch to a special evening. Let local storefronts, restaurant photography, and creator reviews carry the character. Use warm paper for planning and browsing, forest ink for reading, and tomato for the primary action and important states. Keep the restaurant photograph prominent on Swipe. Put the name and decision controls on paper and reserve the dark media canvas for creator reviews. Pair expressive page and restaurant titles with practical controls and metadata.
 
 ## Tokens and type
 
@@ -31,7 +31,8 @@ Use DM Serif Text regular for page titles, expressive section headings, and feat
 - Use 1 px rules to separate content and a stronger boundary where someone must perceive a control’s edge. Keep compact rows flat.
 - At widths below 790 px, Tune is one reading column and navigation stays at the bottom with safe-area padding. At 320 px, the gutter is 16 px. Allow vertical scrolling when additional choices push the CTA down.
 - At 790 px and above, Tune uses a masthead navigation row, a banner column and a recommendation column. Cap content at 1100 px. Allow section titles and controls to wrap under zoom.
-- Swipe keeps the media stage as the primary surface. Place readable type over a scrim where it is needed. Use the existing deck’s sizing and gesture conventions when moving the editorial treatment to Swipe.
+- Swipe uses one restaurant per card. Below 790 px, show the photograph and linked credit above the restaurant summary. Wider screens place the summary beside the photograph. Wrap long titles and let the cover grow on short screens. Keep both the decision row and navigation outside the scrolling content.
+- Use the first curated dish when available. Show distance from the named market center. The creator review shortcut uses the visible review count and scrolls to the existing player. Omit the shortcut when the restaurant has no reviews.
 
 ## Reusable patterns
 
@@ -43,17 +44,24 @@ Use DM Serif Text regular for page titles, expressive section headings, and feat
 | Price and multi-select | [PreferenceControls](components/editorial/PreferenceControls.tsx). Use fieldset names, native single-select radio groups and independent checkboxes. Selection gets a fill and a check or inset bar. |
 | Grouped cuisine choice | [AsianCuisineSheet](components/editorial/AsianCuisineSheet.tsx). A regular 44 px cuisine row labelled **Asian** (with a quiet count, `· 2` or `· All`) sits in the first grouped member's slot and opens a compact bottom sheet of **All Asian** plus the Asian cuisines the market carries. Grouping rules live in [cuisineGroups](lib/cuisineGroups.ts). **All Asian** and the specifics are exclusive; selected specifics the market lacks stay listed as *Not in this market*. |
 | City feature and market disclosure | [DiscoveryCity](components/editorial/DiscoveryCity.tsx). Stack the credited city crop above **Taste of the City**. Place the market row directly below. Use current market data and explicit unavailable states. |
-| Navigation | [BottomNav](components/BottomNav.tsx) supplies the existing destination order and save count. Group Map with Discover. Tune places the rail in its desktop masthead. Existing routes keep the rail in their current shell slot. |
+| Navigation | [BottomNav](components/BottomNav.tsx) supplies the existing destination order and save count. Group Map with Discover. The editorial masthead places navigation at the top on desktop and at the bottom on mobile. |
 | Saved collection | Feature the verified latest save with a bounded photo, serif name, useful metadata, and profile link. Use compact 70 × 60 px thumbnails and readable sans titles for the remaining rows. Promote the next newest on removal and preserve order on Undo. |
 | Feedback and errors | Keep keyboard focus visible and selected states distinguishable with a shape or mark. Put status text in a live region when results change asynchronously. Show a retry for a failed load. Distinguish a truly empty collection from a fetch failure. |
 
-Navigation destinations remain Discover, Saved, and Tune. Map retains its existing Discover association and Swipe return path. Profiles retain their existing back, save, and share behavior. On later screen migrations, carry the desktop masthead pattern into the relevant layouts with per-route focus and media checks.
+Navigation destinations remain Discover, Saved, and Tune. Map retains its existing Discover association and Swipe return path. Profiles retain their existing back, save, and share behavior.
 
 ## Motion and accessibility
 
 Use a 2 px keyboard outline on light surfaces and the media focus color over dark surfaces. Target at least 44 px for primary touch controls and navigation. Keep attribution reachable and legible. Keep hover and pressed states distinct, use native disabled semantics for actual buttons, and indicate errors with text.
 
 Use 100 ms for press and surface feedback, 120 ms for a later editorial page handoff, and 150 ms for a disclosure. Use cubic Bézier `(.22, 1, .36, 1)` for eases out. Tune uses Framer Motion for the market panel entrance and CSS for control feedback. Under reduced motion, disclose immediately and remove transform animation. Preserve production Swipe thresholds, gesture physics, and profile scrolling during the first migration.
+
+## Swipe interaction checks
+
+- Tapping a photo moves through its gallery. A short drag cancels. A horizontal swipe passes left or saves right. Vertical scrolling opens the profile on the same card.
+- Check the gallery with arrow keys, then use the deck shortcuts outside the gallery and player. Each decision advances once and persists across reloads.
+- Open creator reviews, switch the active creator, and return to the top. Verify the credit follows the displayed photo and that play, sharing and attribution links never trigger a decision.
+- Check a long name at 320 px, larger text, no photo, no reviews, an empty deck, retry, and reduced motion. Check the two-column layout at 790 px and up.
 
 ## Contracts for the engineering rollout
 

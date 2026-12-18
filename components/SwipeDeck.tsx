@@ -25,7 +25,7 @@ import {
   useTransform,
 } from "framer-motion";
 import type { ScoredRestaurant, SwipeDirection } from "@/lib/types";
-import { getMarketShortName } from "@/lib/markets";
+import { shareRestaurantProfile } from "@/lib/shareRestaurant";
 import { createHeroImagePrewarmer, prewarmDiscardsPhoto } from "@/lib/heroImagePrewarm";
 import RestaurantCard from "@/components/RestaurantCard";
 import RestaurantProfileView from "@/components/RestaurantProfileView";
@@ -311,6 +311,8 @@ export default function SwipeDeck({
   useEffect(() => {
     if (!top || isAdvancing) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return;
+      if (e.target instanceof Element && e.target.closest("#swipe-reviews")) return;
       if (e.key === "ArrowLeft") cardRef.current?.swipe("left");
       else if (e.key === "ArrowRight") cardRef.current?.swipe("right");
     };
@@ -337,12 +339,8 @@ export default function SwipeDeck({
             role="group"
             aria-label="Restaurant swipe deck"
             aria-describedby="swipe-hint"
-            className="swipe-stage isolate relative min-h-0 flex-1 overflow-hidden bg-ink-2"
+            className="swipe-stage isolate relative min-h-0 flex-1 overflow-hidden"
           >
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 z-0 bg-ink-2"
-            />
             {next && (
               // Lightweight peek behind the top card (no profile body / no video fetch).
               // Explicit z-index keeps the stack to: backplate -> one peek -> active.
@@ -405,7 +403,7 @@ interface SwipeCardProps {
  * horizontal pass/save drags. The browser handles vertical scrolling and pinch zoom,
  * including inside the drag surface where Motion sets an inline touch action. The hero
  * fades via `useScroll` on the card's own scroll container. The first scroll viewport is
- * the full-bleed photo and its credit; the profile begins below it. The Pass / Full
+ * the photo, its credit and a restaurant summary; the profile begins below it. The Pass / Full
  * profile / Save dock stays on screen while the profile scrolls.
  */
 const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
@@ -419,7 +417,7 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
     const controls = useAnimationControls();
     const decided = useRef(false);
     const scrollRef = useRef<HTMLDivElement>(null);
-    const [copied, setCopied] = useState(false);
+    const [shareStatus, setShareStatus] = useState("");
     const [scrolled, setScrolled] = useState(false);
 
     const rotate = useTransform(x, [-720, -300, 0, 300, 720], [-18, -10, 0, 10, 18]);
@@ -432,9 +430,9 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
       const viewportHeight = scrollRef.current?.clientHeight ?? 640;
       return Math.min(1, latest / (viewportHeight * 0.7));
     });
-    const heroOpacity = useTransform(heroProgress, [0, 1], [1, 0]);
-    const heroScale = useTransform(heroProgress, [0, 1], [1, 1.05]);
-    // "Full profile" is only a hint until the profile is on screen.
+    // Keep the review shortcut readable at intermediate scroll positions.
+    const heroOpacity = useTransform(heroProgress, [0, 1], [1, 0.9]);
+    // Keep a way back to the photo after opening the reviews or scrolling.
     useMotionValueEvent(scrollY, "change", (latest) => setScrolled(latest > 48));
 
     // Entrance: rise + scale into place.
@@ -477,43 +475,34 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
 
     useImperativeHandle(ref, () => ({ swipe: leave }), [leave]);
 
-    const scrollToProfile = useCallback(() => {
+    function jumpTo(target: "profile" | "reviews" | "top") {
       const el = scrollRef.current;
       if (!el) return;
-      el.scrollTo({ top: el.clientHeight, behavior: reducedMotion ? "auto" : "smooth" });
-    }, [reducedMotion]);
+      const heading = el.querySelector<HTMLElement>(
+        target === "reviews" ? "#swipe-reviews-title" :
+        target === "profile" ? "#swipe-profile-title" : ".swipe-hero-title",
+      );
+      if (!heading) return;
+      heading.focus({ preventScroll: true });
+      const top = target === "top" ? 0
+        : heading.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 18;
+      el.scrollTo({ top, behavior: reducedMotion ? "auto" : "smooth" });
+    }
 
     async function shareProfile() {
-      if (typeof window === "undefined") return;
-      const url = `${window.location.origin}/restaurants/${r.id}`;
-      try {
-        if (typeof navigator !== "undefined" && navigator.share) {
-          await navigator.share({ title: r.name, text: `${r.name} — ${r.neighborhood}, ${getMarketShortName(r.market)}`, url });
-          captureFoodSwipeEvent("restaurant_shared", {
-            ...restaurantAnalyticsContext(r, "feed"),
-            method: "native",
-          });
-          return;
-        }
-      } catch {
-        return; // user dismissed the native share sheet
-      }
-      try {
-        await navigator.clipboard.writeText(url);
-        captureFoodSwipeEvent("restaurant_shared", {
-          ...restaurantAnalyticsContext(r, "feed"),
-          method: "clipboard",
-        });
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1500);
-      } catch {
-        // clipboard blocked — nothing else to do
-      }
+      const result = await shareRestaurantProfile(r, "feed");
+      setShareStatus(result === "copied" ? "Profile link copied" : result === "failed" ? "Couldn’t share this profile" : "");
     }
+
+    useEffect(() => {
+      if (!shareStatus) return;
+      const timer = window.setTimeout(() => setShareStatus(""), 2400);
+      return () => window.clearTimeout(timer);
+    }, [shareStatus]);
 
     return (
       <motion.div
-        className={`swipe-card absolute inset-0 z-20 cursor-grab [touch-action:pan-y_pinch-zoom]! overflow-hidden bg-ink-2 will-change-transform active:cursor-grabbing ${
+        className={`swipe-card absolute inset-0 z-20 cursor-grab [touch-action:pan-y_pinch-zoom]! overflow-hidden will-change-transform active:cursor-grabbing ${
           isAdvancing ? "pointer-events-none" : ""
         }`}
         style={{ x, rotate: reducedMotion ? 0 : rotate }}
@@ -545,45 +534,36 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
             Allow browser pinch zoom alongside vertical scrolling. */}
         <div
           ref={scrollRef}
-          className="no-scrollbar h-full min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] [touch-action:pan-y_pinch-zoom]"
+          className="swipe-scroll min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] [touch-action:pan-y_pinch-zoom]"
         >
           <RestaurantProfileView
             restaurant={r}
-            variant="feed"
-            feedHeroFullscreen
-            heroStyle={reducedMotion ? undefined : { opacity: heroOpacity, scale: heroScale }}
+            heroStyle={reducedMotion ? undefined : { opacity: heroOpacity }}
             heroMedia={heroMedia}
+            onReviews={() => jumpTo("reviews")}
+            shareButton={
+              <button type="button" className="swipe-share" onClick={shareProfile}
+                aria-label="Share this restaurant" onPointerDown={(event) => event.stopPropagation()}>
+                <MaterialIcon name={shareStatus === "Profile link copied" ? "check" : "ios_share"} />
+              </button>
+            }
           />
         </div>
-
-        {/* Top scrim for control legibility over the hero */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-[#101a16]/80 to-transparent" />
-
-        {/* Persistent action — Share. Sits below the feed top bar so it never overlaps it. */}
-        <div
-          className="swipe-share absolute z-20"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <ActionButton label={copied ? "Copied" : "Share"} onClick={shareProfile}>
-            <MaterialIcon name={copied ? "check" : "share"} className="text-2xl" />
-          </ActionButton>
-        </div>
-
-        {/* Decision dock: explicit alternatives to the horizontal drag. */}
-        <div className="swipe-dock" data-scrolled={scrolled || undefined} onPointerDown={(e) => e.stopPropagation()}>
-          <button type="button" className="swipe-decision" disabled={isAdvancing}
-            onClick={() => void leave("left")}>
+        {shareStatus && <p className="swipe-toast" role="status">{shareStatus}</p>}
+        <div className="swipe-dock" onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" className="editorial-action editorial-action-secondary swipe-decision"
+            disabled={isAdvancing} onClick={() => void leave("left")}>
             <MaterialIcon name="close" /> Pass
           </button>
-          <button type="button" className="swipe-profile-link" data-hidden={scrolled || undefined}
-            disabled={isAdvancing || scrolled} tabIndex={scrolled ? -1 : undefined}
-            aria-label={`Full profile for ${r.name}`} onClick={scrollToProfile}>
-            <MaterialIcon name="keyboard_arrow_up" />
-            <span>Full profile</span>
+          <button type="button" className="swipe-profile-link" disabled={isAdvancing}
+            aria-label={scrolled ? `Back to ${r.name} photo` : `Full profile for ${r.name}`}
+            onClick={() => jumpTo(scrolled ? "top" : "profile")}>
+            <span>{scrolled ? "Back to top" : "Full profile"}</span>
+            <MaterialIcon name={scrolled ? "keyboard_arrow_up" : "keyboard_arrow_down"} />
           </button>
-          <button type="button" className="swipe-decision swipe-decision-save" disabled={isAdvancing}
+          <button type="button" className="editorial-action swipe-decision" disabled={isAdvancing}
             onClick={() => void leave("right")}>
-            <MaterialIcon name="bookmark" /> Save
+            <MaterialIcon name="bookmark" filled /> Save
           </button>
         </div>
 
@@ -591,14 +571,14 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
         <motion.div
           aria-hidden
           style={{ opacity: saveOpacity }}
-          className="swipe-stamp swipe-stamp-save pointer-events-none absolute right-5 top-28 z-30 rotate-6 font-display"
+          className="swipe-stamp swipe-stamp-save pointer-events-none absolute right-5 top-16 z-30 rotate-6"
         >
           SAVE
         </motion.div>
         <motion.div
           aria-hidden
           style={{ opacity: skipOpacity }}
-          className="swipe-stamp swipe-stamp-pass pointer-events-none absolute left-5 top-28 z-30 -rotate-6 font-display"
+          className="swipe-stamp swipe-stamp-pass pointer-events-none absolute left-5 top-16 z-30 -rotate-6"
         >
           PASS
         </motion.div>
@@ -608,27 +588,6 @@ const SwipeCard = forwardRef<SwipeCardHandle, SwipeCardProps>(
 );
 
 /* -------------------------------------------------------------------------- */
-
-function ActionButton({
-  children,
-  label,
-  onClick,
-}: {
-  children: React.ReactNode;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="swipe-share-button flex items-center justify-center transition active:scale-90"
-    >
-      {children}
-    </button>
-  );
-}
 
 function EmptyState({
   savedCount,
@@ -640,21 +599,21 @@ function EmptyState({
   total: number;
 }) {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-6 text-center">
-      <div className="text-6xl">🎉</div>
+    <div className="swipe-state">
+      <MaterialIcon name="done_all" />
       <div>
-        <h2 className="font-display text-2xl font-bold text-cream">
+        <h2 className="editorial-page-title">
           You&apos;re all caught up
         </h2>
-        <p className="mt-1 text-sm text-haze">
-          You went through all {total} spots in this market.
+        <p className="mt-2">
+          You’ve seen {total === 1 ? "the only spot" : `all ${total} spots`} in this market.
         </p>
       </div>
       <div className="flex flex-col items-stretch gap-3">
         {savedCount > 0 && (
           <Link
             href="/saved"
-            className="rounded-full bg-brand-gradient px-6 py-3 text-center font-semibold text-saffron-ink shadow-lg shadow-saffron/20"
+            className="editorial-action"
           >
             View {savedCount} saved {savedCount === 1 ? "spot" : "spots"}{" "}
             <span aria-hidden>→</span>
@@ -663,9 +622,9 @@ function EmptyState({
         <button
           type="button"
           onClick={onReset}
-          className="rounded-full border border-white/15 px-6 py-3 font-semibold text-cream transition hover:bg-white/5"
+          className="editorial-action editorial-action-secondary"
         >
-          <span aria-hidden>↺</span> Start over
+          <MaterialIcon name="restart_alt" /> Start over
         </button>
       </div>
     </div>

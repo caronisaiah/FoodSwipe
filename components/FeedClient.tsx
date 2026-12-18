@@ -8,18 +8,14 @@ import { rankRestaurants } from "@/lib/recommendations";
 import { usePreferences, useFavorites, useDiscoveryHistory } from "@/lib/storage";
 import { describeStorageFailure, type StorageNotice } from "@/lib/storageErrors";
 import SwipeDeck from "@/components/SwipeDeck";
-import MaterialIcon from "@/components/MaterialIcon";
 import {
   captureFoodSwipeEvent,
   restaurantAnalyticsContext,
 } from "@/lib/analytics";
 
 /**
- * Owns the swipe feed. Ranks the full deck (memoised on preferences) and lets
- * SwipeDeck filter out anything already swiped. The whole screen is an
- * edge-to-edge discovery canvas (Stitch direction): the deck fills it, and the
- * top app bar floats over the hero as a glassy overlay. We wait for hydration
- * before rendering the deck so returning users don't see already-swiped cards.
+ * Rank the catalogue once per preference change. Wait for discovery history
+ * before mounting the deck so returning users never see previously swiped cards.
  */
 export default function FeedClient({ market }: { market: Market | null }) {
   const { preferences } = usePreferences();
@@ -106,57 +102,34 @@ export default function FeedClient({ market }: { market: Market | null }) {
     : null);
 
   return (
-    <div className="swipe-screen relative min-h-0 flex-1 overflow-hidden bg-ink">
-      {/* Top bar — floats over the media. Tune at left, wordmark, market and Map at right. */}
-      <div className="swipe-bar pointer-events-none absolute inset-x-0 top-0 z-40">
-        <Link
-          href="/"
-          aria-label="Tune your preferences"
-          className="swipe-bar-button pointer-events-auto justify-self-start"
-        >
-          <MaterialIcon name="tune" />
-        </Link>
-        <h1 className="swipe-wordmark">FoodSwipe</h1>
-        <div className="swipe-bar-end">
-          <Link
-            href="/map"
-            prefetch={false}
-            aria-label="Discover restaurants on the map"
-            className="swipe-bar-button swipe-bar-map pointer-events-auto"
-          >
-            <MaterialIcon name="map" />
-            <span>Map</span>
-          </Link>
-        </div>
-        {market && <p className="swipe-market">{getMarketDisplayName(market)}</p>}
-      </div>
-      {/* Full-bleed discovery canvas — hero first, profile details below on scroll */}
+    <div className="swipe-screen">
       {!market || catalogue.status === "error" || (catalogue.status === "ready" && deck.length === 0) ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-          <p role="status" className="font-display text-xl font-bold text-cream">
+        <div className="swipe-state">
+          <p role="status" className="editorial-section-title">
             {!market ? "Choose a discovery market in Tune." : catalogue.status === "error"
               ? `Restaurants couldn’t load for ${getMarketDisplayName(market)}.`
               : `No curated restaurants in ${getMarketDisplayName(market)} yet.`}
           </p>
           {market && catalogue.status === "error" && (
-            <button type="button" onClick={retry} className="rounded-full border border-line px-4 py-2 text-cream">
+            <button type="button" onClick={retry} className="editorial-action">
               Retry
             </button>
           )}
+          {!market && <Link className="editorial-action" href="/">Open Tune</Link>}
         </div>
       ) : storageNotice ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-          <p role="alert" className="font-display text-xl font-bold text-cream">
+        <div className="swipe-state">
+          <p role="alert" className="editorial-section-title">
             {storageNotice.message}
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             {storageNotice.retry && (
-              <button type="button" onClick={() => void handleStorageRetry()} className="rounded-full border border-line px-4 py-2 text-cream">
+              <button type="button" onClick={() => void handleStorageRetry()} className="editorial-action">
                 Retry
               </button>
             )}
             {storageNotice.reload && (
-              <button type="button" onClick={() => window.location.reload()} className="rounded-full border border-line px-4 py-2 text-cream">
+              <button type="button" onClick={() => window.location.reload()} className="editorial-action">
                 Reload
               </button>
             )}
@@ -172,11 +145,10 @@ export default function FeedClient({ market }: { market: Market | null }) {
           onReset={handleReset}
         />
       ) : (
-        <div role="status" className="shimmer absolute inset-0">
+        <div role="status" className="swipe-loading">
           <span className="sr-only">Loading restaurants for {getMarketDisplayName(market)}…</span>
         </div>
       )}
-
     </div>
   );
 }

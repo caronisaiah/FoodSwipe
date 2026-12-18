@@ -1,18 +1,44 @@
-import type { ScoredRestaurant } from "@/lib/types";
+import type { Restaurant, ScoredRestaurant } from "@/lib/types";
 import type { ClientHeroMedia } from "@/lib/clientHeroMedia";
 import { priceLabel } from "@/lib/options";
 import { getMarketShortName } from "@/lib/markets";
 import HeroMedia from "@/components/HeroMedia";
 import MaterialIcon from "@/components/MaterialIcon";
 
-/**
- * Lightweight peek preview shown behind the active feed card. Identity only —
- * hero (logo or neutral fallback) + name/neighborhood/cuisine/price
- * and compact status badges. Deliberately does NOT render the profile body or
- * review videos, so background cards never trigger video fetches. The active card
- * lives inside SwipeDeck's nested SwipeCard; this component is only the next-card
- * preview behind it.
- */
+/** The same identity follows a restaurant from the inert preview to the active card. */
+export function RestaurantSummary({ restaurant: r, preview = false }: {
+  restaurant: Restaurant;
+  preview?: boolean;
+}) {
+  const Title = preview ? "h2" : "h1";
+  const area = r.neighborhood.trim() || r.address?.split(",")[0];
+  const cuisine = r.cuisineTags[0];
+  const dish = r.dishHighlights[0];
+
+  return (
+    <header className="swipe-summary">
+      <p className="swipe-facts">
+        {cuisine && <><span>{cuisine}</span><span aria-hidden>·</span></>}
+        <span>{priceLabel(r.priceLevel)}</span>
+      </p>
+      <Title className="swipe-hero-title" tabIndex={-1}>{r.name}</Title>
+      <p className="swipe-location">
+        <MaterialIcon name="location_on" />
+        {area && <><span>{area}</span><span aria-hidden>·</span></>}
+        <span>{r.distanceMiles.toFixed(1)} mi from {getMarketShortName(r.market)} center</span>
+      </p>
+      {r.reasonText.trim() && <p className="swipe-intro">{r.reasonText}</p>}
+      {dish && (
+        <p className="swipe-dish">
+          <MaterialIcon name="restaurant" />
+          <span><span className="sr-only">Suggested dish: </span>{dish}</span>
+        </p>
+      )}
+    </header>
+  );
+}
+
+/** No Google photo until its credit is interactive, and no video fetch behind the card. */
 export default function RestaurantCard({
   scored,
   heroMedia,
@@ -21,47 +47,13 @@ export default function RestaurantCard({
   heroMedia?: ClientHeroMedia | null;
 }) {
   const r = scored.restaurant;
-  const trending = r.trendScore >= 75;
-  const topChoice = r.vibeScore >= 90;
-
   return (
-    <article className="absolute inset-0 overflow-hidden bg-ink-2">
-      <HeroMedia key={r.id} name={r.name} logoSrc={heroMedia?.restaurantId === r.id ? heroMedia.logoUrl : null} />
-
-      {/* Scrims for legibility */}
-      <div className="crave-gradient pointer-events-none absolute inset-0 z-10" />
-
-      <div className="absolute inset-x-0 bottom-6 z-20 px-4">
-        {(trending || topChoice) && (
-          <div className="mb-2 flex max-w-full flex-wrap gap-1.5">
-            {trending && (
-              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-chili/85 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cream shadow-lg backdrop-blur-md ring-1 ring-white/15">
-                <MaterialIcon name="trending_up" className="text-[14px]" />
-                <span className="truncate">Trending in {getMarketShortName(r.market)}</span>
-              </span>
-            )}
-            {topChoice && (
-              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase text-saffron shadow-lg backdrop-blur-md ring-1 ring-white/15">
-                <MaterialIcon name="stars" filled className="text-[14px]" />
-                <span className="truncate">Top choice</span>
-              </span>
-            )}
-          </div>
-        )}
-        <h2 className="font-display text-[40px] font-black leading-none tracking-tight text-white drop-shadow-lg">
-          {r.name}
-        </h2>
-        <p className="mt-1.5 text-lg text-tan">
-          {r.neighborhood}
-          {r.cuisineTags[0] && (
-            <>
-              {" • "}
-              <span className="capitalize">{r.cuisineTags[0]}</span>
-            </>
-          )}
-          {" • "}
-          <span className="font-semibold text-saffron">{priceLabel(r.priceLevel)}</span>
-        </p>
+    <article className="swipe-peek">
+      <div className="swipe-hero-section">
+        <div className="swipe-peek-photo">
+          <HeroMedia key={r.id} name={r.name} logoSrc={heroMedia?.restaurantId === r.id ? heroMedia.logoUrl : null} />
+        </div>
+        <RestaurantSummary restaurant={r} preview />
       </div>
     </article>
   );
